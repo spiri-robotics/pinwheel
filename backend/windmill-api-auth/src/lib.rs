@@ -9,6 +9,7 @@
 pub mod auth;
 pub mod composed;
 pub mod ee_oss;
+pub mod request_site;
 pub mod scopes;
 pub mod token_ip_allowlist_oss;
 pub use token_ip_allowlist_oss::{client_ip_allowed, token_ip_allowlist};
