@@ -1135,6 +1135,9 @@ Windmill Community Edition {GIT_VERSION}
         let log_indexer_f = async { Ok(()) as anyhow::Result<()> };
 
 
+        if !(server_mode || mcp_mode || indexer_mode) {
+            windmill_common::client_ip::serve_local_jobs_only();
+        }
         let server_f = async {
             if !is_agent {
                 if let Some(db) = conn.as_sql() {
