@@ -56,6 +56,7 @@ mod ce {
         _dbname: &str,
         _tag: &str,
         _for_workspace: Option<&str>,
+        _extensions: &[crate::DatabaseExtension],
     ) -> Result<()> {
         Err(unavailable())
     }
