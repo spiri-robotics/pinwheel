@@ -4717,7 +4717,7 @@ async fn run_flow_until_step_running_then_fail_unrecoverably(
                 "",
                 100,
                 "",
-                &Uuid::nil(),
+                &windmill_test_utils::queued_job_id(&db).await,
                 None,
                 None,
             )
@@ -6317,7 +6317,7 @@ async fn test_result_format(db: Pool<Postgres>) -> anyhow::Result<()> {
         "",
         100,
         "",
-        &Uuid::nil(),
+        &windmill_test_utils::queued_job_id(&db).await,
         None,
         None,
     )
