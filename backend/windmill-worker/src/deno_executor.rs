@@ -752,6 +752,8 @@ pub(crate) async fn build_import_map(
 /// and preprocessor logic. Uses the `execd:<args>` protocol (single-script, no path needed).
 #[cfg(test)]
 pub fn generate_dedicated_worker_wrapper(inner_content: &str) -> Result<String> {
+    use crate::common::JOB_ENV_JS;
+
     let args = windmill_parser_ts::parse_deno_signature(inner_content, true, false, None)?.args;
     let dates = args
         .iter()
@@ -817,7 +819,7 @@ pub fn generate_dedicated_worker_wrapper(inner_content: &str) -> Result<String> 
         r#"
 import {{ main }} from "./main.ts";
 {preprocessor_import}
-
+{JOB_ENV_JS}
 BigInt.prototype.toJSON = function () {{
     return this.toString();
 }};
@@ -837,6 +839,10 @@ for await (const chunk of Deno.stdin.readable) {{
         if (line === "end") {{
             exit = true;
             break;
+        }}
+        if (line.startsWith("env:")) {{
+            _wmSetJobEnv(line.slice("env:".length));
+            continue;
         }}
         {preprocessor_logic}
         if (line.startsWith("execd:")) {{

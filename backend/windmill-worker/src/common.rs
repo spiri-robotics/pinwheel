@@ -645,6 +645,54 @@ async fn get_job_variables(
     Ok(build_envs_map(variables).await)
 }
 
+
+
+
+/// Sets a job's variables in a JS wrapper. `windmill-client`, possibly a copy bundled in the
+/// script, keeps the token it read at import or in `setClient`: a request to this instance
+/// carrying a token the process was given is sent with the job's. The token follows the job's
+/// async context, so a call it left running never goes out with the next job's.
+#[cfg(test)]
+pub(crate) const JOB_ENV_JS: &str = r#"
+import { AsyncLocalStorage as _WmAsyncLocalStorage } from "node:async_hooks";
+import _wmProcess from "node:process";
+
+const _wmJobToken = new _WmAsyncLocalStorage();
+const _wmSpawnAuth = "Bearer " + _wmProcess.env.WM_TOKEN;
+const _wmOrigins = new Set();
+for (const name of ["BASE_INTERNAL_URL", "BASE_URL", "WM_BASE_URL"]) {
+    try { _wmOrigins.add(new URL(_wmProcess.env[name]).origin); } catch {}
+}
+// Any job token, rather than the ones seen: a process runs too many jobs to remember them.
+const _wmStale = (auth, input) => auth === _wmSpawnAuth
+    || /^Bearer jwt_(?!ext_)/.test(auth ?? "")
+        && _wmOrigins.has(new URL(input instanceof Request ? input.url : input).origin);
+
+globalThis.fetch = new Proxy(globalThis.fetch, {
+    apply(target, thisArg, args) {
+        const token = _wmJobToken.getStore();
+        if (token) {
+            try {
+                const [input, init] = args;
+                const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+                if (_wmStale(headers.get("authorization"), input)) {
+                    headers.set("authorization", "Bearer " + token);
+                    args = [input, { ...init, headers }];
+                }
+            } catch {}
+        }
+        return Reflect.apply(target, thisArg, args);
+    },
+});
+
+function _wmSetJobEnv(json) {
+    const env = JSON.parse(json);
+    Object.assign(_wmProcess.env, env);
+    _wmJobToken.enterWith(env.WM_TOKEN);
+}
+"#;
+
+
 pub async fn build_envs_map(context: Vec<ContextualVariable>) -> HashMap<String, String> {
     let mut r: HashMap<String, String> =
         context.into_iter().map(|rv| (rv.name, rv.value)).collect();

@@ -38,6 +38,7 @@ mod dbt_executor;
 mod dbt_profiles;
 mod dbt_state;
 mod dedicated_worker_oss;
+pub use dedicated_worker_oss::delete_dedicated_worker_tokens;
 mod deno_executor;
 mod docker_v2;
 #[cfg(feature = "duckdb")]

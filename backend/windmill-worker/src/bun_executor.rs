@@ -210,9 +210,12 @@ pub struct TsScriptEntry<'a> {
 ///   execd_preprocess:<json_args>    -> preprocess + execute the single registered script
 ///   exec:<path>:<json_args>         -> execute script by path (runner groups with multiple scripts)
 ///   exec_preprocess:<path>:<json>   -> preprocess + execute script by path
+///   env:<json_env>                  -> set the variables of the next job, or clear the last one's
 ///   end                             -> exit
 #[cfg(test)]
 pub fn generate_multi_script_wrapper(scripts: &[TsScriptEntry<'_>], ext: &str) -> String {
+    use crate::common::JOB_ENV_JS;
+
     let is_debug = std::env::var("RUST_LOG").is_ok_and(|x| x == "windmill=debug");
     let print_lines = if is_debug {
         r#"console.log("[debug] " + line);"#
@@ -277,7 +280,7 @@ function getPreArgs_{i}(line) {{
         r#"
 {imports}
 import * as Readline from "node:readline"
-
+{JOB_ENV_JS}
 BigInt.prototype.toJSON = function () {{
     return this.toString();
 }};
@@ -305,6 +308,11 @@ const scripts = new Map();
 console.log('start');
 
 for await (const line of Readline.createInterface({{ input: process.stdin }})) {{
+    if (line.startsWith("env:")) {{
+        _wmSetJobEnv(line.slice("env:".length));
+        continue;
+    }}
+
     {print_lines}
 
     if (line === "end") {{
