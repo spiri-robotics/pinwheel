@@ -84,8 +84,7 @@ struct MemberAccess {
     is_admin: bool,
 }
 
-/// What a connection with `access` gets in each workspace, for `list_workspaces`. Community, where
-/// no role limits anything, queries nothing and lists none.
+/// What a connection with `access` gets in each workspace, for `list_workspaces`.
 pub(super) async fn workspace_accesses(
     db: &DB,
     email: &str,
@@ -93,9 +92,27 @@ pub(super) async fn workspace_accesses(
     access: SessionAccess,
     admin: bool,
 ) -> BackendResult<HashMap<String, String>> {
-    {
-        return Ok(HashMap::new());
-    }
+    let ids = workspaces.iter().map(|w| w.id.clone()).collect();
+    Ok(accesses(db, email, ids, access, false, admin)
+        .await
+        .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
+        .into_iter()
+        .map(|(id, m)| {
+            let text = match m.access {
+                WorkspaceMcpAccess::BuildAndRun => "build and run".to_string(),
+                WorkspaceMcpAccess::RunAndEdit => {
+                    format!("read and run, edit {}", m.edits.join(", "))
+                }
+                WorkspaceMcpAccess::ReadAndRun => "read and run".to_string(),
+                WorkspaceMcpAccess::ReadOnly => "read only".to_string(),
+                WorkspaceMcpAccess::Runnables => {
+                    format!("scripts and flows as tools, on {}", workspace_mcp_url(&id))
+                }
+                WorkspaceMcpAccess::Off => "off".to_string(),
+            };
+            (id, text)
+        })
+        .collect())
 }
 
 /// `super_admin`: the connection carries its owner's superadmin rights; `admin`: its workspace
@@ -169,7 +186,7 @@ async fn accesses(
                     .iter()
                     .any(|r| r.mcp_limit().is_some())
                     .then_some(McpLimit::Off),
-                (None, _) => false.then_some(McpLimit::Off),
+                (None, _) => Some(McpLimit::Off),
             };
             // A credential without its owner's admin rights is no operator either: `is_operator`
             // reads the membership, so an admin member's role capabilities never bind it.
