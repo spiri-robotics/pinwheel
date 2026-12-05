@@ -2564,7 +2564,7 @@ async fn require_prod_admin_for_dev_workspace(
     .flatten()
     {
         let is_prod_admin = sqlx::query_scalar!(
-            "SELECT is_admin FROM usr WHERE workspace_id = $1 AND email = $2",
+            "SELECT is_admin FROM usr WHERE workspace_id = $1 AND email = $2 AND NOT disabled",
             &prod,
             &authed.email
         )

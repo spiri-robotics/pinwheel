@@ -11200,7 +11200,7 @@ async fn attach_dev_workspace(
 
     // The caller must be admin of the dev workspace too (or a superadmin).
     let is_admin_of_dev = sqlx::query_scalar!(
-        "SELECT is_admin FROM usr WHERE workspace_id = $1 AND email = $2",
+        "SELECT is_admin FROM usr WHERE workspace_id = $1 AND email = $2 AND NOT disabled",
         &dev_w_id,
         &authed.email
     )
@@ -11716,7 +11716,7 @@ async fn archive_workspace(
     .flatten();
     if let Some(ref prod) = dev_lock_parent {
         let is_prod_admin = sqlx::query_scalar!(
-            "SELECT is_admin FROM usr WHERE workspace_id = $1 AND email = $2",
+            "SELECT is_admin FROM usr WHERE workspace_id = $1 AND email = $2 AND NOT disabled",
             prod,
             &authed.email
         )
