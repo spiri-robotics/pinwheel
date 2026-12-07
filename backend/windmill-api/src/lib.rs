@@ -433,7 +433,7 @@ pub async fn run_server(
 
     let auth_cache = Arc::new(crate::auth::AuthCache::new(
         db.clone(),
-        std::env::var("SUPERADMIN_SECRET").ok(),
+        windmill_api_auth::SUPERADMIN_SECRET.clone(),
     ));
     let argon2 = Arc::new(Argon2::default());
 

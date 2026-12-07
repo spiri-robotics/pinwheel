@@ -82,6 +82,7 @@ mod sql_s3_input;
 pub mod sql_utils;
 mod ssh_executor_oss;
 mod universal_pkg_installer;
+mod uv_common;
 mod volume_oss;
 pub mod wac_executor;
 mod worker;
