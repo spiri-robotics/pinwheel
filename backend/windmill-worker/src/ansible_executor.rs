@@ -3011,6 +3011,7 @@ mod tests {
         assert_eq!(block.matches("mount {").count(), 1, "{block}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn file_mounts_require_plain_dirs_and_a_regular_file() {
         use std::os::unix::fs::symlink;
@@ -3049,6 +3050,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn install_dir_links_must_stay_inside_the_dir() {
         use std::os::unix::fs::symlink;
