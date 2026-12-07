@@ -1928,18 +1928,23 @@ pub(crate) struct NsjailTmp {
 
 impl NsjailTmp {
     pub(crate) fn mount_block(&self) -> String {
+        self.mount().0
+    }
+
+    /// The mount block, and the directory backing it when it is on disk.
+    fn mount(&self) -> (String, Option<String>) {
         let Some(root) = &self.disk_root else {
-            return tmpfs_mount_block(&self.size_bytes);
+            return (tmpfs_mount_block(&self.size_bytes), None);
         };
         let dir = format!("{root}/{}", uuid::Uuid::new_v4().simple());
         match std::fs::create_dir(&dir) {
-            Ok(()) => bind_mount_block(&dir),
+            Ok(()) => (bind_mount_block(&dir), Some(dir)),
             Err(e) => {
                 tracing::error!(
                     "Failed to create nsjail disk-backed /tmp at {dir}: {e:?}; \
                      falling back to tmpfs for this jail."
                 );
-                tmpfs_mount_block(&self.size_bytes)
+                (tmpfs_mount_block(&self.size_bytes), None)
             }
         }
     }
@@ -1952,6 +1957,11 @@ pub(crate) async fn resolve_nsjail_tmp(job_dir: &str) -> NsjailTmp {
         .as_deref()
         .map(|v| v.eq_ignore_ascii_case(NSJAIL_TMP_BACKING_DISK))
         .unwrap_or(false);
+    resolve_nsjail_tmp_backing(job_dir, disk_backed).await
+}
+
+
+async fn resolve_nsjail_tmp_backing(job_dir: &str, disk_backed: bool) -> NsjailTmp {
     let size_bytes = resolve_nsjail_tmpfs_size_bytes().await;
     let tmpfs = |size_bytes| NsjailTmp { size_bytes, disk_root: None };
     if !disk_backed {
