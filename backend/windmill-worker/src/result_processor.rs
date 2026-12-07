@@ -869,21 +869,6 @@ pub async fn handle_receive_completed_job(
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 pub async fn process_completed_job(
     JobCompleted {
         job,
@@ -1012,10 +997,9 @@ pub async fn process_completed_job(
                     true,
                     canceled_by,
                     result,
-                    span.started_at.or(started_at).map(|x| FlowJobDuration {
-                        started_at: x,
-                        duration_ms: span.duration_ms,
-                    }),
+                    span.started_at
+                        .or(started_at)
+                        .map(|x| FlowJobDuration { started_at: x, duration_ms: span.duration_ms }),
                     StepFailureKind::Normal,
                     &same_worker_tx.expect(SAME_WORKER_REQUIREMENTS).to_owned(),
                     &worker_dir,
@@ -1047,23 +1031,22 @@ pub async fn process_completed_job(
         // `wm_failure` field) so a real runtime failure whose raw
         // result happens to contain a `wm_failure` field still goes
         // through the standard `WrappedError { error: ... }` wrap path.
-        let (downstream_result, span): (Arc<Box<RawValue>>, _) = if is_pre_shaped_wm_failure_result(
-            result.get(),
-        ) {
-            let span = windmill_queue::add_completed_job_pre_shaped_failure(
-                db,
-                &job,
-                mem_peak.to_owned(),
-                canceled_by.clone(),
-                Json(&*result),
-                worker_name,
-                false,
-                None,
-            )
-            .await?;
-            (result.clone(), span)
-        } else {
-            let (wrapped, span) = windmill_queue::add_completed_job_error_with_span(
+        let (downstream_result, span): (Arc<Box<RawValue>>, _) =
+            if is_pre_shaped_wm_failure_result(result.get()) {
+                let span = windmill_queue::add_completed_job_pre_shaped_failure(
+                    db,
+                    &job,
+                    mem_peak.to_owned(),
+                    canceled_by.clone(),
+                    Json(&*result),
+                    worker_name,
+                    false,
+                    None,
+                )
+                .await?;
+                (result.clone(), span)
+            } else {
+                let (wrapped, span) = windmill_queue::add_completed_job_error_with_span(
                 db,
                 &job,
                 mem_peak.to_owned(),
@@ -1076,11 +1059,11 @@ pub async fn process_completed_job(
                 None,
             )
             .await?;
-            (
-                Arc::new(serde_json::value::to_raw_value(&wrapped).unwrap()),
-                span,
-            )
-        };
+                (
+                    Arc::new(serde_json::value::to_raw_value(&wrapped).unwrap()),
+                    span,
+                )
+            };
         if job.is_flow_step() {
             if let Some(parent_job) = job.parent_job {
                 tracing::error!(parent_flow = %parent_job, subflow = %job.id, "process completed job error, updating flow status");
@@ -1310,4 +1293,3 @@ pub fn extract_error_value(
         exit_code: Some(i),
     });
 }
-
