@@ -3087,6 +3087,7 @@ async fn create_app_internal<'a>(
         validate_raw_app_path_keys(&app.value.0)?;
     }
     windmill_common::worker::check_deno_enabled_in_app(w_id, &app.value.0)?;
+    windmill_common::worker::check_ansible_enabled_in_app(&app.value.0)?;
     if caller_capabilities(&db, w_id, &authed).await?.apps == AuthorLevel::Compose {
         validate_operator_composed_app(
             &authed,
@@ -4103,6 +4104,7 @@ async fn update_app_internal<'a>(
     }
     if let Some(value) = ns.value.as_ref() {
         windmill_common::worker::check_deno_enabled_in_app(w_id, &value.0)?;
+        windmill_common::worker::check_ansible_enabled_in_app(&value.0)?;
     }
     let new_icon = ns
         .icon
