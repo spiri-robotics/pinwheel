@@ -6890,8 +6890,11 @@ pub async fn run_language_executor(
         job.id
     );
 
+    // Deno is jailed on unix only; elsewhere it reads `./shared` itself.
+    let mounts_shared =
+        job.same_worker && (cfg!(unix) || job.script_lang != Some(ScriptLang::Deno));
     #[allow(unused_mut)]
-    let mut shared_mount = if job.same_worker && job.script_lang != Some(ScriptLang::Deno) {
+    let mut shared_mount = if mounts_shared {
         let folder = if job.script_lang == Some(ScriptLang::Go) {
             "/go"
         } else {
@@ -7130,6 +7133,7 @@ mount {{
                 base_internal_url,
                 worker_name,
                 envs,
+                &shared_mount,
                 new_args,
                 occupancy_metrics,
                 has_stream,
