@@ -7005,8 +7005,8 @@ mount {{
             }
             interpolated.push(v);
         }
-        if let Err(e) = windmill_worker_volumes::validate_volume_mounts(&interpolated, language)
-            .and_then(|()| {
+        if let Err(e) =
+            windmill_worker_volumes::validate_volume_mounts(&interpolated).and_then(|()| {
                 // Without the sandbox a relative target is a link in the job directory, which
                 // always holds a `shared` folder.
                 windmill_worker_volumes::check_shared_folder_targets(
@@ -7018,6 +7018,7 @@ mount {{
         {
             return Err(Error::ExecutionErr(e));
         }
+        windmill_worker_volumes::order_volume_mounts(&mut interpolated, language);
         interpolated
     };
 
