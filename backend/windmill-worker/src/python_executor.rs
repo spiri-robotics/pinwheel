@@ -113,6 +113,7 @@ use crate::{
     get_proxy_envs_for_lang, get_run_proxy_envs,
     handle_child::handle_child,
     is_sandboxing_enabled, nsjail_clone_newnet, read_ee_registry,
+    universal_pkg_installer::cache_entry_path,
     worker::uv_http_envs,
     worker_utils::ping_job_status,
     PyV, DISABLE_NUSER, HOME_ENV, INDEX_CERT, NATIVE_CERT, NSJAIL_AVAILABLE, NSJAIL_PATH,
@@ -2226,6 +2227,73 @@ lazy_static::lazy_static! {
         tokio::sync::Mutex::new(std::collections::HashMap::new());
 }
 
+/// Characters a requirement may hold to be its own wheel directory name, as `name==version`
+/// and `name[extra]==version` lines do.
+fn is_plain_requirement_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "._-=+!~<>,[]*".contains(c)
+}
+
+/// The wheel cache directory name of one lockfile requirement, after checking it is one: a
+/// package name, then optional extras and either version specifiers, `@ <url>` (http(s) or
+/// git+http(s)/git+ssh) or an environment marker. A plain `name==version` line is its own
+/// name; any other is `<name>@<hash of the line>`, so distinct requirements never share one.
+fn wheel_dir_name(req: &str) -> Result<String, Error> {
+    let invalid = || {
+        Error::ExecutionErr(format!(
+            "invalid requirement in lockfile: `{req}`: expected `name==version`, \
+             `name @ <url>`, or a package name followed by version specifiers"
+        ))
+    };
+    let name_len = req
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+        .unwrap_or(req.len());
+    let name = &req[..name_len];
+    if !(name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name.ends_with(|c: char| c.is_ascii_alphanumeric()))
+    {
+        return Err(invalid());
+    }
+    let mut rest = req[name_len..].trim_start();
+    if rest.starts_with('[') {
+        let end = rest.find(']').ok_or_else(invalid)?;
+        let extras = &rest[1..end];
+        if !extras
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ',' | ' '))
+        {
+            return Err(invalid());
+        }
+        rest = rest[end + 1..].trim_start();
+    }
+    if let Some(url) = rest.strip_prefix('@') {
+        let url = url.trim_start();
+        let url = &url[..url
+            .find(|c: char| c.is_whitespace() || c == ';')
+            .unwrap_or(url.len())];
+        let valid = url::Url::parse(url).is_ok_and(|u| {
+            matches!(
+                u.scheme(),
+                "https" | "http" | "git+https" | "git+http" | "git+ssh"
+            ) && u.host().is_some()
+        });
+        if !valid {
+            return Err(invalid());
+        }
+    } else if !(rest.is_empty() || rest.starts_with(['=', '!', '<', '>', '~', ';'])) {
+        return Err(invalid());
+    }
+    Ok(if req.chars().all(is_plain_requirement_char) {
+        req.to_owned()
+    } else {
+        format!("{name}@{}", &calculate_hash(req)[..16])
+    })
+}
+
+/// nsjail config of the install into `venv_p`, written in the job dir.
+fn install_nsjail_proto_name(venv_p: &str) -> String {
+    format!("install-{}.config.proto", &calculate_hash(venv_p)[..16])
+}
+
 /// Returns the in-process install lock for a given target cache dir, creating it
 /// on first use. Idle entries (only the map holds a reference) are pruned each
 /// call so the map stays bounded by the number of in-flight installs.
@@ -2301,7 +2369,7 @@ async fn spawn_uv_install(
         }
 
         std::fs::create_dir_all(venv_p)?;
-        let nsjail_proto = format!("{req}.config.proto");
+        let nsjail_proto = install_nsjail_proto_name(venv_p);
         // Prepare NSJAIL
         let _ = write_file(
             job_dir,
@@ -2736,10 +2804,10 @@ pub async fn handle_python_reqs(
         };
         let py_prefix = &py_version.to_cache_dir(false);
 
-        let venv_p = format!(
-            "{py_prefix}/{}{ws_dir_suffix}",
-            req.replace(' ', "").replace('/', "").replace(':', "")
-        );
+        let venv_p = cache_entry_path(
+            py_prefix,
+            &format!("{}{ws_dir_suffix}", wheel_dir_name(req)?),
+        )?;
         if metadata(venv_p.clone() + "/.valid.windmill").await.is_ok() {
             // The .valid.windmill marker is written once at creation time, after
             // verify_wheel_record passes on the install/pull paths. It is an empty
@@ -3232,7 +3300,10 @@ pub async fn handle_python_reqs(
             let s3_push = false;
 
             if is_sandboxing_enabled() {
-                let _ = std::fs::remove_file(format!("{job_dir}/{req}.config.proto"));
+                let _ = std::fs::remove_file(format!(
+                    "{job_dir}/{}",
+                    install_nsjail_proto_name(&venv_p)
+                ));
             }
 
             // Verify the install before declaring success: if uv exited 0 but
@@ -3470,6 +3541,44 @@ fn get_result_postprocessor<'a>(skip: bool) -> &'a str {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn wheel_dir_of_a_pinned_requirement_is_the_requirement() {
+        for req in ["requests==2.32.3", "uvicorn[standard]==0.30.1", "a==1"] {
+            assert_eq!(super::wheel_dir_name(req).unwrap(), req);
+        }
+    }
+
+    #[test]
+    fn wheel_dirs_of_url_requirements_are_distinct_children() {
+        let a = super::wheel_dir_name("pkg @ https://h.example/a/b.whl").unwrap();
+        let b = super::wheel_dir_name("pkg @ https://h.example/ab.whl").unwrap();
+        let marker = super::wheel_dir_name("pkg==1.0 ; python_version >= \"3.8\"").unwrap();
+        assert_ne!(a, b);
+        for dir in [&a, &b, &marker] {
+            assert!(dir.starts_with("pkg@") && !dir.contains('/'), "{dir}");
+        }
+        assert!(super::wheel_dir_name("pkg @ git+https://h.example/r.git@v1").is_ok());
+    }
+
+    #[test]
+    fn requirement_naming_a_local_path_is_rejected() {
+        for req in [
+            "./",
+            ".",
+            "..",
+            "/tmp/pkg",
+            "../pkg",
+            "pkg @ file:///tmp/pkg",
+            "pkg @ ./pkg",
+            "pkg @ /tmp/pkg",
+            "https://h.example/pkg.whl",
+            "pkg ./x",
+            "pkg[x/y]==1",
+        ] {
+            assert!(super::wheel_dir_name(req).is_err(), "{req}");
+        }
+    }
+
+    #[test]
     fn module_files_are_mounted_next_to_the_main_script() {
         let module = |content: &str| windmill_common::scripts::ScriptModule {
             content: content.to_string(),
@@ -3482,8 +3591,14 @@ mod tests {
             ("q\"uote.py".to_string(), module("")),
         ]);
         let mounts = super::python_module_mounts("/jobs/1", "u/admin", Some(&modules));
-        assert!(mounts.contains("src: \"/jobs/1/u/admin/lib/util.py\""), "{mounts}");
-        assert!(mounts.contains("dst: \"/tmp/u/admin/lib/util.py\""), "{mounts}");
+        assert!(
+            mounts.contains("src: \"/jobs/1/u/admin/lib/util.py\""),
+            "{mounts}"
+        );
+        assert!(
+            mounts.contains("dst: \"/tmp/u/admin/lib/util.py\""),
+            "{mounts}"
+        );
         assert!(!mounts.contains("escape"), "{mounts}");
         assert!(mounts.contains("q\\\"uote.py"), "{mounts}");
     }
