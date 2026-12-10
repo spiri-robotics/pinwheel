@@ -237,10 +237,11 @@ async fn wait_for_debounce_key(
 ) -> anyhow::Result<Vec<String>> {
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
-        let keys: Vec<String> =
-            sqlx::query_scalar!("SELECT key FROM debounce_key WHERE key LIKE 'git_sync:%'")
-                .fetch_all(db)
-                .await?;
+        let keys: Vec<String> = sqlx::query_scalar(
+            "SELECT key FROM debounce_key WHERE key LIKE 'test-workspace:git_sync:%'",
+        )
+        .fetch_all(db)
+        .await?;
         if keys.iter().any(|k| k == expected) {
             return Ok(keys);
         }
