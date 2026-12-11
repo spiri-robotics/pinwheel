@@ -549,6 +549,7 @@ async fn set_autoscaling_recording(
 }
 
 
+
 async fn native_kubernetes_autoscaling_healthcheck() -> Result<(), error::Error> {
     Err(error::Error::BadRequest(
         "Native Kubernetes autoscaling available only in the enterprise version".to_string(),
