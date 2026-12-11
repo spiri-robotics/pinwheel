@@ -362,6 +362,7 @@ async fn resolve_provider_credentials(
                 resource.base_url =
                     Some(resolve_var(base_url, db, w_id, user_db.as_ref(), authed).await?);
             }
+            let instance_headers = resource.base_url.is_none();
             // Skip get_base_url for Bedrock - it uses SDK directly, not HTTP
             let base_url = if matches!(provider, AIProvider::AWSBedrock) {
                 String::new()
@@ -473,6 +474,7 @@ async fn resolve_provider_credentials(
                     Default::default()
                 },
                 windmill_ai_proxy: false,
+                instance_headers,
             })
         }
         AIResource::AnthropicFederated(resource) => {
@@ -515,6 +517,7 @@ async fn resolve_provider_credentials(
                 custom_headers: HashMap::new(),
                 request_overrides: Default::default(),
                 windmill_ai_proxy: false,
+                instance_headers: true,
             })
         }
         AIResource::OAuth(resource) => {
@@ -544,6 +547,7 @@ async fn resolve_provider_credentials(
                 custom_headers: HashMap::new(),
                 request_overrides: Default::default(),
                 windmill_ai_proxy: false,
+                instance_headers: true,
             })
         }
     }
@@ -1203,6 +1207,25 @@ async fn effective_ai_config(
         }))
 }
 
+/// Whether the AI settings in effect for `w_id` use the resource at `path` for `provider`: the
+/// settings pages list models and test the connection by naming that resource.
+async fn names_configured_resource(
+    db: &DB,
+    w_id: &str,
+    provider: &AIProvider,
+    path: &str,
+) -> Result<bool> {
+    let Some((config, resource_workspace, _)) = effective_ai_config(db, w_id).await? else {
+        return Ok(false);
+    };
+    Ok(resource_workspace == w_id
+        && config
+            .providers
+            .as_ref()
+            .and_then(|providers| providers.get(provider))
+            .is_some_and(|configured| configured.resource_path == path))
+}
+
 /// Credentials for `provider` from the effective AI config, or `None` when no provider is
 /// configured at all.
 async fn configured_credentials(
@@ -1241,8 +1264,10 @@ async fn configured_credentials(
     .fetch_optional(db)
     .await?;
     let resource = parse_ai_resource(res, &resource_path)?;
-    let credentials =
-        resolve_provider_credentials(provider, db, &resource_workspace, resource, None).await?;
+    let credentials = ProviderCredentials {
+        instance_headers: true,
+        ..resolve_provider_credentials(provider, db, &resource_workspace, resource, None).await?
+    };
     AI_REQUEST_CACHE.insert(
         cache_key,
         ExpiringProviderCredentials::new(
@@ -1958,6 +1983,7 @@ async fn global_proxy(
         custom_headers: HashMap::new(),
         request_overrides: Default::default(),
         windmill_ai_proxy: false,
+        instance_headers: true,
     };
 
     let client = pinned_ai_client_for(&credentials.base_url).await?;
@@ -2155,14 +2181,12 @@ async fn proxy(
             let resource = parse_ai_resource(res, &resource_path)?;
             // RLS also applies to the resource's $var: references, so users can only
             // read variables they have permission to access.
-            break 'cred resolve_provider_credentials(
-                &provider,
-                &db,
-                &w_id,
-                resource,
-                Some(&authed),
-            )
-            .await?;
+            let credentials =
+                resolve_provider_credentials(&provider, &db, &w_id, resource, Some(&authed))
+                    .await?;
+            let instance_headers = credentials.instance_headers
+                || names_configured_resource(&db, &w_id, &provider, &resource_path).await?;
+            break 'cred ProviderCredentials { instance_headers, ..credentials };
         }
         if let Some((credentials, configured)) =
             configured_credentials(&db, &w_id, &provider).await?
@@ -2411,6 +2435,7 @@ mod tests {
             custom_headers: HashMap::new(),
             request_overrides: Default::default(),
             windmill_ai_proxy: false,
+            instance_headers: false,
         }
     }
 
