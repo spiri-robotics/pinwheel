@@ -6023,6 +6023,7 @@ async fn get_default_scripts(
 }
 
 
+
 #[derive(Serialize)]
 struct WorkspaceDefaultApp {
     pub default_app_path: Option<String>,
