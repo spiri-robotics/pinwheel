@@ -16,6 +16,7 @@ default = []
 [dependencies]
 windmill-common = { workspace = true, default-features = false }
 windmill-queue.workspace = true
+windmill-parser.workspace = true
 windmill-parser-ts.workspace = true
 deno_fetch.workspace = true
 deno_webidl.workspace = true
