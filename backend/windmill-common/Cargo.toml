@@ -10,7 +10,7 @@ instance_config_schema = ["dep:schemars"]
 local_reports = ["dep:rsa"]
 jemalloc = ["dep:tikv-jemalloc-ctl"]
 tantivy = []
-prometheus = ["dep:prometheus"]
+prometheus = ["dep:prometheus", "windmill-parse-helper/prometheus"]
 benchmark = []
 parquet = []
 aws_auth = ["dep:aws-sdk-sts", "dep:aws-config"]
@@ -22,7 +22,7 @@ scoped_cache = []
 cloud = []
 dev_override = []
 openidconnect = ["dep:openidconnect", "dep:rsa", "dep:p256"]
-python = ["dep:windmill-parser-py"]
+python = ["dep:windmill-parser-py", "windmill-parse-helper/python"]
 
 [lib]
 name = "windmill_common"
@@ -103,6 +103,7 @@ windmill-parser-sql-asset.workspace = true
 windmill-parser-ts.workspace = true
 windmill-parser-py = { workspace = true, optional = true }
 windmill-parser.workspace = true
+windmill-parse-helper.workspace = true
 jsonwebtoken.workspace = true
 backon.workspace = true
 openidconnect = { workspace = true, optional = true }

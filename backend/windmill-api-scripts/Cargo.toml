@@ -12,7 +12,7 @@ doctest = false
 
 [features]
 default = []
-python = ["dep:windmill-parser-py", "dep:windmill-parser-py-asset"]
+python = ["dep:windmill-parser-py", "dep:windmill-parser-py-asset", "windmill-parse-helper/python"]
 prometheus = ["dep:prometheus", "windmill-common/prometheus"]
 native_trigger = ["dep:windmill-native-triggers", "windmill-native-triggers/native_trigger"]
 [dependencies]
@@ -26,6 +26,7 @@ windmill-git-sync.workspace = true
 windmill-dep-map.workspace = true
 windmill-parser-ts.workspace = true
 windmill-parser.workspace = true
+windmill-parse-helper.workspace = true
 windmill-parser-ts-asset.workspace = true
 windmill-parser-sql-asset.workspace = true
 windmill-parser-sql.workspace = true

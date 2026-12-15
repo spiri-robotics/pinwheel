@@ -14,7 +14,6 @@ use itertools::Itertools;
 use serde_json::value::RawValue;
 
 use uuid::Uuid;
-use windmill_parser_ts::{remove_pinned_import_specifiers, remove_pinned_imports};
 
 use windmill_queue::{append_logs, CanceledBy, MiniPulledJob, PrecomputedAgentInfo};
 
@@ -146,8 +145,14 @@ pub struct TsScriptCodegen {
 /// This is the same logic that was used on main in `start_worker`.
 #[cfg(test)]
 pub fn compute_ts_codegen(content: &str) -> TsScriptCodegen {
-    let sig =
-        windmill_parser_ts::parse_deno_signature(content, true, false, None).unwrap_or_default();
+    let sig = windmill_parse_helper::ts_signature_blocking(
+        &windmill_parse_helper::ParseCtx::NONE,
+        content,
+        true,
+        false,
+        None,
+    )
+    .unwrap_or_default();
     let arg_names: Vec<&str> = sig.args.iter().map(|a| a.name.as_str()).collect();
     let spread = arg_names.join(", ");
 
@@ -163,7 +168,8 @@ pub fn compute_ts_codegen(content: &str) -> TsScriptCodegen {
         })
         .join("\n    ");
 
-    let pre_sig = windmill_parser_ts::parse_deno_signature(
+    let pre_sig = windmill_parse_helper::ts_signature_blocking(
+        &windmill_parse_helper::ParseCtx::NONE,
         content,
         true,
         false,
@@ -2198,9 +2204,12 @@ async fn generate_bun_bundle_unpinning_imports(
         .await
         .ok()
         .and_then(|main| {
-            remove_pinned_import_specifiers(&main)
-                .ok()
-                .filter(|u| *u != main)
+            windmill_parse_helper::ts_remove_pinned_import_specifiers_blocking(
+                &windmill_parse_helper::ParseCtx::NONE,
+                &main,
+            )
+            .ok()
+            .filter(|u| *u != main)
         })
     else {
         return built;
@@ -2370,7 +2379,10 @@ pub async fn prebundle_bun_script(
     }
     let origin = format!("{job_dir}/main.js");
 
-    let mut content = remove_pinned_imports(inner_content)?;
+    let mut content = windmill_parse_helper::ts_remove_pinned_imports_blocking(
+        &windmill_parse_helper::ParseCtx::NONE,
+        inner_content,
+    )?;
     if crate::wac_executor::is_wac_v2_ts(inner_content) {
         content = crate::wac_executor::inject_wac_task_names(&content);
         content = format!("export {{ WorkflowCtx, StepSuspend, setWorkflowCtx }} from \"windmill-client\";\n{content}");
@@ -2702,7 +2714,12 @@ pub async fn handle_bun_job(
                 (format!("{script_dir}/{stem}"), module.content.as_str())
             }))
             .flat_map(|(path, code)| {
-                windmill_parser_ts::parse_runtime_relative_imports(code, &path).unwrap_or_default()
+                windmill_parse_helper::ts_runtime_relative_imports_blocking(
+                    &crate::common::parse_ctx(job),
+                    code,
+                    &path,
+                )
+                .unwrap_or_default()
             });
         crate::check_no_network_imports(
             imports,
@@ -2917,7 +2934,14 @@ pub async fn handle_bun_job(
     let mut init_logs = if let Some(ref replay_header) = wac_replay_info {
         // WAC v2 replay: use concise header, but still write main.ts if needed
         if !annotation.native && !has_bundle_cache && codebase.is_none() {
-            write_file(job_dir, "main.ts", &remove_pinned_imports(inner_content)?)?;
+            write_file(
+                job_dir,
+                "main.ts",
+                &windmill_parse_helper::ts_remove_pinned_imports_blocking(
+                    &crate::common::parse_ctx(job),
+                    inner_content,
+                )?,
+            )?;
         }
         replay_header.clone()
     } else if annotation.native {
@@ -2937,10 +2961,24 @@ pub async fn handle_bun_job(
     } else if annotation.native {
         "\n\n--- NATIVE CODE EXECUTION ---\n".to_string()
     } else if annotation.nodejs {
-        write_file(job_dir, "main.ts", &remove_pinned_imports(inner_content)?)?;
+        write_file(
+            job_dir,
+            "main.ts",
+            &windmill_parse_helper::ts_remove_pinned_imports_blocking(
+                &crate::common::parse_ctx(job),
+                inner_content,
+            )?,
+        )?;
         "\n\n--- NODE CODE EXECUTION ---\n".to_string()
     } else {
-        write_file(job_dir, "main.ts", &remove_pinned_imports(inner_content)?)?;
+        write_file(
+            job_dir,
+            "main.ts",
+            &windmill_parse_helper::ts_remove_pinned_imports_blocking(
+                &crate::common::parse_ctx(job),
+                inner_content,
+            )?,
+        )?;
         // Module inlining has two phases:
         // 1. BUILD phase: loader.bun.js checks for local module files on disk (written by
         //    write_module_files) and resolves them directly, so they get inlined into the bundle.
@@ -2954,7 +2992,11 @@ pub async fn handle_bun_job(
                 // The bundle holds the user's code too, so only the specifiers are rewritten, and
                 // a bundle the parser rejects still runs as built, pins and all.
                 let bundled = std::fs::read_to_string(&bundle_path)?;
-                let unpinned = remove_pinned_import_specifiers(&bundled).unwrap_or_else(|e| {
+                let unpinned = windmill_parse_helper::ts_remove_pinned_import_specifiers_blocking(
+                    &crate::common::parse_ctx(job),
+                    &bundled,
+                )
+                .unwrap_or_else(|e| {
                     tracing::warn!(
                         job_id = %job.id,
                         "could not unpin the modules bundle, running it as built: {e:#}"
@@ -2985,11 +3027,18 @@ pub async fn handle_bun_job(
         // let mut start = Instant::now();
         let args = if is_wac_v2 {
             // For WAC v2, try to parse "main" args; if that fails, try the default export
-            windmill_parser_ts::parse_deno_signature(inner_content, true, false, None)
-                .unwrap_or_default()
-                .args
+            windmill_parse_helper::ts_signature_blocking(
+                &crate::common::parse_ctx(job),
+                inner_content,
+                true,
+                false,
+                None,
+            )
+            .unwrap_or_default()
+            .args
         } else {
-            windmill_parser_ts::parse_deno_signature(
+            windmill_parse_helper::ts_signature_blocking(
+                &crate::common::parse_ctx(job),
                 inner_content,
                 true,
                 false,
@@ -3000,7 +3049,8 @@ pub async fn handle_bun_job(
 
         let pre_args = if apply_preprocessor {
             Some(
-                windmill_parser_ts::parse_deno_signature(
+                windmill_parse_helper::ts_signature_blocking(
+                    &crate::common::parse_ctx(job),
                     inner_content,
                     true,
                     false,
