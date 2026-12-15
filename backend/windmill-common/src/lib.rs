@@ -102,6 +102,7 @@ pub mod runnable_settings;
 pub mod runnables;
 pub mod schedule;
 pub mod schema;
+pub mod slack_binding;
 pub mod scopes;
 pub mod scripts;
 pub mod secret_backend;
