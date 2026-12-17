@@ -109,6 +109,7 @@ mod indexer_oss;
 mod integration;
 mod internal_db;
 mod live_migrations;
+mod run_approval;
 mod runnables;
 mod s3_proxy_oss;
 #[cfg(feature = "parquet")]
