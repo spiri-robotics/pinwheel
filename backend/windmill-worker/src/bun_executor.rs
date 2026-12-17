@@ -309,6 +309,9 @@ function errorJson(e) {{
     return {STRINGIFY_ERROR_JS};
 }}
 
+// Results are told from the job's own output by a marker the worker sends first.
+let __wmRes = "wm_res";
+
 const scripts = new Map();
 {functions}
 {registrations}
@@ -318,6 +321,11 @@ console.log('start');
 for await (const line of Readline.createInterface({{ input: process.stdin }})) {{
     if (line.startsWith("env:")) {{
         _wmSetJobEnv(line.slice("env:".length));
+        continue;
+    }}
+
+    if (line.startsWith("marker:")) {{
+        __wmRes = line.slice("marker:".length);
         continue;
     }}
 
@@ -334,17 +342,17 @@ for await (const line of Readline.createInterface({{ input: process.stdin }})) {
 
         try {{
             if (!entry.getPreArgs) {{
-                console.log("wm_res[error]:" + JSON.stringify({{ message: "preprocessor function is missing", name: "Error" }}));
+                console.log(__wmRes + "[error]:" + JSON.stringify({{ message: "preprocessor function is missing", name: "Error" }}));
                 continue;
             }}
             const preArgs = entry.getPreArgs(argsJson);
             const preprocessedArgs = await entry.module.preprocessor(...preArgs);
-            console.log("wm_res[preprocessed_args]:" + JSON.stringify(preprocessedArgs ?? {{}}, (key, value) => typeof value === 'undefined' ? null : value));
+            console.log(__wmRes + "[preprocessed_args]:" + JSON.stringify(preprocessedArgs ?? {{}}, (key, value) => typeof value === 'undefined' ? null : value));
             const mainArgs = entry.getArgs(JSON.stringify(preprocessedArgs ?? {{}}));
             const res = await entry.module.main(...mainArgs);
-            console.log("wm_res[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
+            console.log(__wmRes + "[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
         }} catch (e) {{
-            console.log("wm_res[error]:" + errorJson(e));
+            console.log(__wmRes + "[error]:" + errorJson(e));
         }}
         continue;
     }}
@@ -356,9 +364,9 @@ for await (const line of Readline.createInterface({{ input: process.stdin }})) {
         try {{
             const args = entry.getArgs(argsJson);
             const res = await entry.module.main(...args);
-            console.log("wm_res[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
+            console.log(__wmRes + "[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
         }} catch (e) {{
-            console.log("wm_res[error]:" + errorJson(e));
+            console.log(__wmRes + "[error]:" + errorJson(e));
         }}
         continue;
     }}
@@ -368,7 +376,7 @@ for await (const line of Readline.createInterface({{ input: process.stdin }})) {
         const rest = line.slice("exec_preprocess:".length);
         const colonIdx = rest.indexOf(":");
         if (colonIdx === -1) {{
-            console.log("wm_res[error]:" + JSON.stringify({{ message: "Malformed exec_preprocess command: missing colon separator", name: "Error" }}));
+            console.log(__wmRes + "[error]:" + JSON.stringify({{ message: "Malformed exec_preprocess command: missing colon separator", name: "Error" }}));
             continue;
         }}
         const scriptPath = rest.slice(0, colonIdx);
@@ -376,23 +384,23 @@ for await (const line of Readline.createInterface({{ input: process.stdin }})) {
 
         const entry = scripts.get(scriptPath);
         if (!entry) {{
-            console.log("wm_res[error]:" + JSON.stringify({{ message: "Script not found: " + scriptPath, name: "Error" }}));
+            console.log(__wmRes + "[error]:" + JSON.stringify({{ message: "Script not found: " + scriptPath, name: "Error" }}));
             continue;
         }}
 
         try {{
             if (!entry.getPreArgs) {{
-                console.log("wm_res[error]:" + JSON.stringify({{ message: "preprocessor function is missing", name: "Error" }}));
+                console.log(__wmRes + "[error]:" + JSON.stringify({{ message: "preprocessor function is missing", name: "Error" }}));
                 continue;
             }}
             const preArgs = entry.getPreArgs(argsJson);
             const preprocessedArgs = await entry.module.preprocessor(...preArgs);
-            console.log("wm_res[preprocessed_args]:" + JSON.stringify(preprocessedArgs ?? {{}}, (key, value) => typeof value === 'undefined' ? null : value));
+            console.log(__wmRes + "[preprocessed_args]:" + JSON.stringify(preprocessedArgs ?? {{}}, (key, value) => typeof value === 'undefined' ? null : value));
             const mainArgs = entry.getArgs(JSON.stringify(preprocessedArgs ?? {{}}));
             const res = await entry.module.main(...mainArgs);
-            console.log("wm_res[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
+            console.log(__wmRes + "[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
         }} catch (e) {{
-            console.log("wm_res[error]:" + errorJson(e));
+            console.log(__wmRes + "[error]:" + errorJson(e));
         }}
         continue;
     }}
@@ -401,7 +409,7 @@ for await (const line of Readline.createInterface({{ input: process.stdin }})) {
         const rest = line.slice("exec:".length);
         const colonIdx = rest.indexOf(":");
         if (colonIdx === -1) {{
-            console.log("wm_res[error]:" + JSON.stringify({{ message: "Malformed exec command: missing colon separator", name: "Error" }}));
+            console.log(__wmRes + "[error]:" + JSON.stringify({{ message: "Malformed exec command: missing colon separator", name: "Error" }}));
             continue;
         }}
         const scriptPath = rest.slice(0, colonIdx);
@@ -409,16 +417,16 @@ for await (const line of Readline.createInterface({{ input: process.stdin }})) {
 
         const entry = scripts.get(scriptPath);
         if (!entry) {{
-            console.log("wm_res[error]:" + JSON.stringify({{ message: "Script not found: " + scriptPath, name: "Error" }}));
+            console.log(__wmRes + "[error]:" + JSON.stringify({{ message: "Script not found: " + scriptPath, name: "Error" }}));
             continue;
         }}
 
         try {{
             const args = entry.getArgs(argsJson);
             const res = await entry.module.main(...args);
-            console.log("wm_res[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
+            console.log(__wmRes + "[success]:" + JSON.stringify(res ?? null, (key, value) => typeof value === 'undefined' ? null : value));
         }} catch (e) {{
-            console.log("wm_res[error]:" + errorJson(e));
+            console.log(__wmRes + "[error]:" + errorJson(e));
         }}
         continue;
     }}
@@ -553,7 +561,7 @@ pub async fn gen_bun_lockfile(
             None,
         )
         .await?;
-        let child_process = start_child_process(build.cmd, &build.program, false).await?;
+        let mut child_process = start_child_process(build.cmd, &build.program, false).await?;
 
         if let Some(db) = db {
             let mut quiet_buf = String::new();
@@ -585,7 +593,7 @@ pub async fn gen_bun_lockfile(
             }
             result?;
         } else {
-            let output = Box::into_pin(child_process.wait_with_output()).await?;
+            let output = crate::handle_child::capped_output(child_process.stdout().take(), child_process.stderr().take(), Box::into_pin(child_process.wait())).await?;
             if !output.status.success() {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1658,7 +1666,7 @@ pub async fn install_bun_lockfile(
             // Only this attempt's debug log may decide the fallback.
             let _ = tokio::fs::remove_dir_all(&npm_logs_dir).await;
         }
-        let child_process =
+        let mut child_process =
             start_child_process(make_cmd(&fallback_flags), child_executable, false).await?;
         let result = if let Some(db) = db {
             let mut quiet_buf = String::new();
@@ -1693,7 +1701,7 @@ pub async fn install_bun_lockfile(
             }
             result.map(|_| ())
         } else {
-            let output = Box::into_pin(child_process.wait_with_output()).await?;
+            let output = crate::handle_child::capped_output(child_process.stdout().take(), child_process.stderr().take(), Box::into_pin(child_process.wait())).await?;
             if output.status.success() {
                 Ok(())
             } else {
@@ -2125,7 +2133,7 @@ pub async fn generate_bun_bundle(
         timeout,
     )
     .await?;
-    let child_process = start_child_process(build.cmd, &build.program, false).await?;
+    let mut child_process = start_child_process(build.cmd, &build.program, false).await?;
     if let Some(db) = db {
         handle_child(
             job_id,
@@ -2146,7 +2154,7 @@ pub async fn generate_bun_bundle(
         .warn_after_seconds_for(60, "bun build")
         .await?;
     } else {
-        let output = Box::into_pin(child_process.wait_with_output())
+        let output = crate::handle_child::capped_output(child_process.stdout().take(), child_process.stderr().take(), Box::into_pin(child_process.wait()))
             .warn_after_seconds_for(60, "bun build")
             .await?;
         if !output.status.success() {
@@ -3812,6 +3820,7 @@ try {{
 
     let stream_notifier = StreamNotifier::new(conn, job);
 
+    let _workflow = is_wac_v2.then(|| crate::handle_child::mark_workflow_job(job.id));
     let handle_result = handle_child(
         &job.id,
         conn,
