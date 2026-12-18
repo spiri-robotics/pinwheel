@@ -92,6 +92,7 @@ mod db;
 mod db_health;
 mod dbt;
 mod docs;
+mod draft_overlay;
 mod drafts;
 
 pub mod ee_oss;
