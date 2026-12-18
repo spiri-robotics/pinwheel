@@ -882,9 +882,22 @@ async fn webhook_payload(
     let preprocessor_args = args.clone().to_args_from_format(RunnableFormat {
         has_preprocessor: true,
         version: RunnableFormatVersion::V2,
+        takes_wm_event_meta: false,
     })?;
 
-    let main_args = args.to_main_args()?;
+    let takes_wm_event_meta = crate::triggers::trigger_helpers::runnable_takes_wm_event_meta(
+        &db,
+        &w_id,
+        &path.to_path(),
+        matches!(runnable_kind, RunnableKind::Flow),
+        &TriggerKind::Webhook,
+    )
+    .await;
+    let main_args = args.to_args_from_format(RunnableFormat {
+        has_preprocessor: false,
+        version: RunnableFormatVersion::V2,
+        takes_wm_event_meta,
+    })?;
 
     insert_capture_payload(
         &db,
@@ -950,6 +963,16 @@ async fn http_payload(
     let headers = build_headers(&args.0.metadata.headers, None, true, false);
     let query = build_query(args.0.metadata.query.as_deref(), None, true, false);
 
+    let takes_wm_event_meta = crate::triggers::trigger_helpers::runnable_takes_wm_event_meta(
+        &db,
+        &w_id,
+        &path,
+        is_flow,
+        &TriggerKind::Http,
+    )
+    .await;
+    let wrap_body = http_trigger_config.wrap_body.unwrap_or(false);
+
     let preprocessor_args = args
         .clone()
         .to_v2_preprocessor_args(
@@ -957,14 +980,25 @@ async fn http_payload(
             &route_path,
             "",
             &params,
-            headers,
-            query,
+            headers.clone(),
+            query.clone(),
         )
         .map_err(|e| e.into_response())?;
 
-    let main_args = args
-        .to_main_args(http_trigger_config.wrap_body.unwrap_or(false))
-        .map_err(|e| e.into_response())?;
+    let main_args = if takes_wm_event_meta {
+        args.to_args_with_wm_event_meta(
+            &http_trigger_config.route_path,
+            &route_path,
+            "",
+            &params,
+            wrap_body,
+            headers,
+            query,
+        )
+    } else {
+        args.to_main_args(wrap_body)
+    }
+    .map_err(|e| e.into_response())?;
 
     insert_capture_payload(
         &db,
