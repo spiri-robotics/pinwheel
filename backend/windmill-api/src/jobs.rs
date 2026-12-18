@@ -893,7 +893,7 @@ async fn cancel_job_api(
             email: "anonymous".to_string(),
             token_prefix: opt_tokened
                 .token
-                .map(|s| s[0..TOKEN_PREFIX_LEN].to_string()),
+                .and_then(|s| s.get(..TOKEN_PREFIX_LEN).map(str::to_owned)),
         },
     };
     let (mut tx, job_option) = tokio::time::timeout(
@@ -1080,7 +1080,9 @@ async fn force_cancel(
             username: "anonymous".to_string(),
             username_override: None,
             email: "anonymous".to_string(),
-            token_prefix: tokened.token.map(|t| t[0..TOKEN_PREFIX_LEN].to_string()),
+            token_prefix: tokened
+                .token
+                .and_then(|t| t.get(..TOKEN_PREFIX_LEN).map(str::to_owned)),
         },
     };
 
@@ -6754,7 +6756,7 @@ async fn resume_suspended_job_internal(
             username_override: None,
             token_prefix: opt_tokened
                 .token
-                .map(|s| s[0..TOKEN_PREFIX_LEN].to_string()),
+                .and_then(|s| s.get(..TOKEN_PREFIX_LEN).map(str::to_owned)),
         },
     };
     audit_suspend_resume(
@@ -8869,7 +8871,7 @@ async fn log_job_view(
                 username: "anonymous".to_string(),
                 username_override: None,
                 email: "anonymous".to_string(),
-                token_prefix: opt_token.map(|t| t[0..TOKEN_PREFIX_LEN].to_string()),
+                token_prefix: opt_token.and_then(|t| t.get(..TOKEN_PREFIX_LEN).map(str::to_owned)),
             },
         };
         if JOB_VIEW_CACHE
