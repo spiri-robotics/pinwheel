@@ -2051,11 +2051,9 @@ async fn set_slack_app_token(
                 "Slack Socket Mode is not available on Windmill Cloud".to_string(),
             ));
         }
-        if !token.as_deref().is_some_and(|t| t.starts_with("xapp-")) {
+        {
             return Err(Error::BadRequest(
-                "An app-level token starts with xapp-: generate one with the connections:write \
-                 scope under Basic Information in the app's settings"
-                    .to_string(),
+                "Slack Socket Mode is an Enterprise Edition feature".to_string(),
             ));
         }
     }
