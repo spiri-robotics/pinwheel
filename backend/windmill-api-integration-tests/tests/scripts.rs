@@ -1139,3 +1139,4 @@ async fn test_dedicated_code_is_admin_only(db: Pool<Postgres>) -> anyhow::Result
     assert_eq!(resp.status(), 403);
     Ok(())
 }
+
