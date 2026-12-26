@@ -15,7 +15,6 @@ default = []
 parquet = [
     "windmill-common/parquet",
     "windmill-object-store/parquet",
-    "dep:datafusion",
     "dep:object_store",
     "dep:url",
 ]
@@ -39,6 +38,7 @@ astral-tokio-tar.workspace = true
 lazy_static.workspace = true
 const_format.workspace = true
 flume.workspace = true
+# Only the EE service log store queries with it.
 datafusion = { workspace = true, optional = true }
 object_store = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
