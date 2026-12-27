@@ -158,6 +158,8 @@ mod public_app_layer;
 mod public_app_rate_limit;
 mod s3_log_batching;
 mod static_assets;
+#[cfg(feature = "static_frontend")]
+pub use static_assets::set_frontend_assets;
 mod teams_cache_oss;
 mod teams_oss;
 mod token;
