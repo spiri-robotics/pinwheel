@@ -7141,7 +7141,7 @@ pub async fn get_suspended_job_flow(
     .fetch_optional(&db)
     .await?
     .flatten()
-    .ok_or_else(|| anyhow::anyhow!("parent flow job not found"))?;
+    .ok_or_else(|| Error::NotFound("parent flow job not found".to_string()))?;
 
     // The resume secret is this route's gate, so it never reaches
     // `require_job_read_access` and the run-scope confinement that gate carries. Re-apply
@@ -10994,7 +10994,7 @@ async fn add_batch_jobs(
                     )
                     .fetch_optional(&mut *tx)
                     .await?
-                    .ok_or_else(|| Error::internal_err(format!("not found flow at path {:?}", path)))?;
+                    .ok_or_else(|| Error::NotFound(format!("flow {path} not found")))?;
                 job_token_scopes = value_json.job_token_scopes;
                 let value =
                     serde_json::from_str::<FlowValue>(value_json.value.get()).map_err(|err| {
