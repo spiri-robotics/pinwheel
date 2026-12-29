@@ -508,3 +508,4 @@ async fn test_attach_ignores_a_disabled_admin_membership(db: Pool<Postgres>) -> 
     );
     Ok(())
 }
+
