@@ -4518,7 +4518,9 @@ pub async fn monitor_db(
     };
 
     // Poll git-sync repositories for new commits and pull them into the
-    // workspace (repo → Windmill auto-pull). Runs every 2 iterations.
+    // workspace (repo → Windmill auto-pull). Runs every 2 iterations. Spawned rather than
+    // joined: git hosts that hang would hold up, then have cancelled, everything else in
+    // the join below.
     let git_auto_pull_f = async {
     };
 
@@ -4713,7 +4715,7 @@ pub async fn monitor_db(
 }
 
 /// Advisory lock id ensuring only one server replica reconciles schedules at a
-/// time (adjacent to GIT_AUTO_PULL_LOCK_ID).
+/// time (adjacent to RESTART_LOCK_ID).
 const SCHEDULE_RECONCILE_LOCK_ID: i64 = 737_483_922;
 
 /// Consecutive reconciliation passes an enabled schedule must be observed with no
@@ -4958,6 +4960,15 @@ async fn reconcile_unarmed_schedules_inner(db: &Pool<Postgres>) -> error::Result
     }
     Ok(())
 }
+
+
+
+
+
+
+
+
+
 
 
 
